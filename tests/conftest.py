@@ -66,6 +66,7 @@ def integration(monkeypatch):
     class Coordinator:
         def __init__(self, hass, logger, **kwargs):
             self.hass = hass
+            self.config_entry = kwargs["config_entry"]
             self.update_interval = kwargs["update_interval"]
             self._retry_after = None
 

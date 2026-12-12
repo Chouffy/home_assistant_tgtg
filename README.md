@@ -26,7 +26,7 @@ Sensor data can be used afterward to generate notifications, history graphs, ...
 
 ## Installation
 
-Requires Home Assistant 2025.8 or newer.
+Requires Home Assistant 2025.12 or newer.
 
 ### Via [HACS](https://hacs.xyz/) (Recommended)
 

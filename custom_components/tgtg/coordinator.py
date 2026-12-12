@@ -49,11 +49,11 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name="TGTG Coordinator",
             update_interval=timedelta(minutes=DEFAULT_SCAN_INTERVAL),
             always_update=True,
         )
-        self.config_entry = entry
         self._api_retry_after = entry.data.get("api_retry_after") or 0
         self.item_ids = entry.data.get(CONF_ITEM_IDS, [])
         self._gone_item_ids = {
@@ -133,11 +133,6 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
     def _check_retry_delay(self):
         now = datetime.now(timezone.utc).timestamp()
         if now < self._api_retry_after:
-            # Poll again just after the pause ends. Home Assistant drops the
-            # fraction of its clock when scheduling, so add a second.
-            self.update_interval = timedelta(
-                seconds=math.ceil(self._api_retry_after - now) + 1
-            )
             retry_time = (
                 datetime.fromtimestamp(self._api_retry_after, timezone.utc)
                 .astimezone()
@@ -146,7 +141,10 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(
                 f"TGTG is paused after a CAPTCHA or rate limit until {retry_time}. "
                 "It will retry automatically. To renew the session manually, "
-                "open the integration menu and choose Reconfigure."
+                "open the integration menu and choose Reconfigure.",
+                # Home Assistant drops the fraction of its clock when
+                # scheduling, so add a second to land after the pause.
+                retry_after=math.ceil(self._api_retry_after - now) + 1,
             )
 
     def _handle_api_error(self, err, login=False):
@@ -280,5 +278,4 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             self._handle_api_error(err)
         finally:
             self._save_credentials()
-            if datetime.now(timezone.utc).timestamp() >= self._api_retry_after:
-                self._set_polling_interval()
+            self._set_polling_interval()

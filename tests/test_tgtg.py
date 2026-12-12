@@ -54,10 +54,9 @@ async def test_api_401_requests_reauthentication(integration):
 async def test_rate_limit_survives_coordinator_recreation(integration, status):
     coordinator = prepare_update(integration)
     coordinator._tgtg.login.side_effect = integration.APIError(status, b"blocked")
-    with pytest.raises(integration.UpdateFailed):
+    with pytest.raises(integration.UpdateFailed) as failure:
         await coordinator._async_setup()
-    assert 3600 < coordinator.update_interval.total_seconds() <= 3602
-    assert coordinator._retry_after is None
+    assert 3600 < failure.value.retry_after <= 3602
     deadline = coordinator.config_entry.data["api_retry_after"]
     assert deadline > datetime.now(timezone.utc).timestamp() + 3500
     recreated = integration.make_coordinator(coordinator.config_entry.data)
@@ -242,9 +241,9 @@ async def test_jitter_does_not_shorten_captcha_pause(integration, monkeypatch):
     monkeypatch.setattr(integration.coordinator, "uniform", lambda *_: -30)
     coordinator = prepare_update(integration)
     coordinator._fetch_all_favorites.side_effect = integration.APIError(403, b"blocked")
-    with pytest.raises(integration.UpdateFailed):
+    with pytest.raises(integration.UpdateFailed) as failure:
         await coordinator._async_update_data()
-    assert 3600 < coordinator.update_interval.total_seconds() <= 3602
+    assert 3600 < failure.value.retry_after <= 3602
 
 
 def favorite(item_id="123", name="Bakery", available=2):
@@ -285,9 +284,9 @@ def test_entity_keeps_name_while_item_is_missing(integration):
 async def test_next_poll_lands_after_the_pause(integration, remaining):
     deadline = datetime.now(timezone.utc).timestamp() + remaining
     coordinator = prepare_update(integration, {"api_retry_after": deadline})
-    with pytest.raises(integration.UpdateFailed):
+    with pytest.raises(integration.UpdateFailed) as failure:
         await coordinator._async_update_data()
-    assert remaining < coordinator.update_interval.total_seconds() <= remaining + 2
+    assert remaining < failure.value.retry_after <= remaining + 2
 
 
 @pytest.mark.asyncio
