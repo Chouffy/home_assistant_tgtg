@@ -38,7 +38,6 @@ from .const import (
     CONF_SALES_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SALES_SCAN_INTERVAL,
-    TGTG_USER_AGENT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -171,9 +170,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
             self._config = user_input
             self._tgtg = await self.hass.async_add_executor_job(
-                partial(
-                    TgtgClient, email=user_input[CONF_EMAIL], user_agent=TGTG_USER_AGENT
-                )
+                partial(TgtgClient, email=user_input[CONF_EMAIL])
             )
             return await self.async_step_login()
         return self.async_show_form(
@@ -304,11 +301,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._tgtg = await self.hass.async_add_executor_job(
-                partial(
-                    TgtgClient,
-                    email=self._config[CONF_EMAIL],
-                    user_agent=TGTG_USER_AGENT,
-                )
+                partial(TgtgClient, email=self._config[CONF_EMAIL])
             )
             return await self.async_step_login()
         return self.async_show_form(

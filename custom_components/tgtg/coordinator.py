@@ -24,7 +24,6 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SALES_SCAN_INTERVAL,
     POLLING_JITTER_SECONDS,
-    TGTG_USER_AGENT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,7 +93,6 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
                     access_token=self.config_entry.data[CONF_ACCESS_TOKEN],
                     refresh_token=self.config_entry.data[CONF_REFRESH_TOKEN],
                     cookie=self.config_entry.data[CONF_COOKIE],
-                    user_agent=TGTG_USER_AGENT,
                 )
             )
         try:

@@ -34,7 +34,7 @@ Sensor data can be used afterward to generate notifications, history graphs, ...
 4. Go to **Settings** → **Devices & Services** → **Add Integration**
 5. Search for "TooGoodToGo" and follow the setup wizard
 6. Enter your TGTG email address and submit
-  > If additional verification is required, use the CAPTCHA link when provided and wait before retrying. Repeated attempts can prolong a block.
+   > If additional verification is required, use the CAPTCHA link when provided and wait before retrying. Repeated attempts can prolong a block.
 7. Check your email for a PIN code from Too Good To Go (**open it in a new tab**) and enter it in the setup wizard
 8. Optionally add any non-favorite item IDs
 9. Done!
@@ -148,11 +148,6 @@ link in a persistent notification and the setup error form. Open it manually on
 the same network as Home Assistant. Links may expire, and verification in a browser
 may not unlock the integration's session because of IP or cookie binding. Do not
 share challenge URLs. The integration does not solve or bypass CAPTCHAs.
-
-Related to [issue #204](https://github.com/Chouffy/home_assistant_tgtg/issues/204),
-the client uses an explicit updated Android User-Agent instead of the library's
-old defaults. It is passed through the supported `TgtgClient` constructor argument,
-not patched in `site-packages`. This workaround is not guaranteed to prevent blocks.
 
 ### Integration stops updating
 

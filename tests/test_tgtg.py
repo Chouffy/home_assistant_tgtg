@@ -24,7 +24,7 @@ async def test_client_constructed_in_executor(integration):
     await coordinator._async_setup()
     client = coordinator._tgtg
     assert client.thread_id != threading.get_ident()
-    assert client.kwargs["user_agent"] == integration.const.TGTG_USER_AGENT
+    assert "user_agent" not in client.kwargs
     assert client.kwargs["refresh_token"] == "test-refresh"
     assert client.kwargs["cookie"] == "test-cookie"
 
@@ -165,10 +165,7 @@ async def test_renewal_confirms_and_preserves_existing_entry(integration, source
     assert not integration.Client.instances
     await flow.async_step_reauth_confirm({})
     assert flow._tgtg.thread_id != threading.get_ident()
-    assert flow._tgtg.kwargs == {
-        "email": "test@example.invalid",
-        "user_agent": integration.const.TGTG_USER_AGENT,
-    }
+    assert flow._tgtg.kwargs == {"email": "test@example.invalid"}
     result = await flow.async_step_login_complete()
     assert result == {"type": "abort", "reason": "updated"}
     assert flow.entry.data["item_ids"] == ["123"]
