@@ -108,6 +108,7 @@ class TGTGSensor(TGTGEntity, SensorEntity):
     @property
     def entity_picture(self) -> str | None:
         """Return entity picture."""
-        if "logo_picture" in self.tgtg_answer["item"]:
-            return self.tgtg_answer["item"]["logo_picture"]["current_url"]
+        item = self.tgtg_answer
+        if item and "logo_picture" in item["item"]:
+            return item["item"]["logo_picture"]["current_url"]
         return None
