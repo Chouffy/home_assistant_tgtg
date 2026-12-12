@@ -4,6 +4,9 @@ import json
 from urllib.parse import urlsplit
 
 from homeassistant.components import persistent_notification
+from homeassistant.helpers.translation import async_get_translations
+
+from .const import DOMAIN
 
 
 def get_captcha_url(error) -> str | None:
@@ -37,15 +40,19 @@ def get_captcha_url(error) -> str | None:
         return None
 
 
-def show_captcha(hass, url: str, notification_id: str) -> None:
+async def async_show_captcha(hass, url: str, notification_id: str) -> None:
+    """Show the CAPTCHA link in a notification, in the server's language."""
+    translations = await async_get_translations(
+        hass, hass.config.language, "exceptions", {DOMAIN}
+    )
+
+    def text(key: str) -> str:
+        return translations[f"component.{DOMAIN}.exceptions.{key}.message"]
+
     persistent_notification.async_create(
         hass,
-        "Too Good To Go requires manual verification.\n\n"
-        f"[Solve CAPTCHA](<{url}>)\n\n"
-        "Open the link on the same network as Home Assistant, then retry when ready. "
-        "The link can expire, and completing it in a browser may not unlock the "
-        "integration session. Do not share the challenge URL.",
-        title="Too Good To Go: CAPTCHA required",
+        text("captcha_notification").replace("{captcha_url}", f"<{url}>"),
+        title=text("captcha_notification_title"),
         notification_id=notification_id,
     )
 

@@ -2,6 +2,8 @@
 
 import asyncio
 import importlib.util
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 import sys
 import threading
@@ -45,12 +47,15 @@ def integration(monkeypatch):
             return await asyncio.to_thread(function, *args)
 
     class AuthFailed(Exception):
-        pass
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args)
+            self.translation_key = kwargs.get("translation_key")
 
     class UpdateFailed(Exception):
         def __init__(self, *args, **kwargs):
             super().__init__(*args)
             self.retry_after = kwargs.get("retry_after")
+            self.translation_key = kwargs.get("translation_key")
 
     class CoordinatorEntity:
         def __class_getitem__(cls, item):
@@ -136,6 +141,17 @@ def integration(monkeypatch):
             self.get_active = Mock(return_value={"orders": []})
             self.instances.append(self)
 
+    async def async_get_translations(hass, language, category, integrations):
+        data = json.loads((component / "translations" / "en.json").read_text())
+        return {
+            f"component.tgtg.{category}.{key}.message": value["message"]
+            for key, value in data[category].items()
+        }
+
+    dt_util = SimpleNamespace(
+        as_local=lambda value: value,
+        utc_from_timestamp=lambda value: datetime.fromtimestamp(value, timezone.utc),
+    )
     notification = SimpleNamespace(async_create=Mock(), async_dismiss=Mock())
     attributes = {
         "homeassistant": {},
@@ -159,6 +175,10 @@ def integration(monkeypatch):
         },
         "homeassistant.exceptions": {"ConfigEntryAuthFailed": AuthFailed},
         "homeassistant.helpers": {},
+        "homeassistant.helpers.translation": {
+            "async_get_translations": async_get_translations
+        },
+        "homeassistant.util": {"dt": dt_util},
         "homeassistant.helpers.update_coordinator": {
             "CoordinatorEntity": CoordinatorEntity,
             "DataUpdateCoordinator": Coordinator,

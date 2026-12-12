@@ -3,7 +3,9 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import threading
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -61,8 +63,9 @@ async def test_rate_limit_survives_coordinator_recreation(integration, status):
     assert deadline > datetime.now(timezone.utc).timestamp() + 3500
     recreated = integration.make_coordinator(coordinator.config_entry.data)
     count = len(integration.Client.instances)
-    with pytest.raises(integration.UpdateFailed, match="Reconfigure"):
+    with pytest.raises(integration.UpdateFailed) as paused:
         await recreated._async_setup()
+    assert paused.value.translation_key == "api_paused"
     assert len(integration.Client.instances) == count
 
 
@@ -111,11 +114,14 @@ async def test_optional_orders_500_is_noncritical(integration):
     assert coordinator.tgtg_orders == []
 
 
-def test_captcha_url_preserved_in_notification(integration):
+@pytest.mark.asyncio
+async def test_captcha_url_preserved_in_notification(integration):
     url = "https://geo.captcha-delivery.com/interstitial/?cid=abc~xyz&value=a+b%2Fc%3D&extra=(test)"
     error = integration.APIError(403, json.dumps({"url": url}).encode())
     assert integration.captcha.get_captcha_url(error) == url
-    integration.captcha.show_captcha(None, url, "test-notification")
+    hass = integration.Hass()
+    hass.config = SimpleNamespace(language="en")
+    await integration.captcha.async_show_captcha(hass, url, "test-notification")
     args, kwargs = integration.notifications.async_create.call_args
     assert f"[Solve CAPTCHA](<{url}>)" in args[1]
     assert kwargs["notification_id"] == "test-notification"
@@ -180,10 +186,10 @@ async def test_pin_captcha_shows_link_without_retry(integration):
         side_effect=integration.APIError(403, json.dumps({"url": url}))
     )
     flow.async_step_login = AsyncMock()
+    flow.hass.config = SimpleNamespace(language="en")
     result = await flow.async_step_pin({"pin": "test-pin"})
-    assert result["step_id"] == "failed"
-    assert result["errors"]["base"] == "captcha"
-    assert url in result["description_placeholders"]["captcha_link"]
+    assert result["step_id"] == "failed_captcha"
+    assert result["description_placeholders"]["captcha_url"] == f"<{url}>"
     flow.async_step_login.assert_not_called()
 
 
@@ -358,4 +364,28 @@ def test_english_translation_matches_source():
     root = Path(__file__).parents[1] / "custom_components" / "tgtg"
     assert json.loads((root / "strings.json").read_text()) == json.loads(
         (root / "translations/en.json").read_text()
+    )
+
+
+def flatten(data, prefix=""):
+    for key, value in data.items():
+        if isinstance(value, dict):
+            yield from flatten(value, f"{prefix}{key}.")
+        else:
+            yield f"{prefix}{key}", sorted(re.findall(r"{(\w+)}", value))
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted(
+        (Path(__file__).parents[1] / "custom_components/tgtg/translations").glob(
+            "*.json"
+        )
+    ),
+    ids=lambda path: path.stem,
+)
+def test_translation_has_every_string_and_placeholder(path):
+    source = path.parents[1] / "strings.json"
+    assert dict(flatten(json.loads(path.read_text()))) == dict(
+        flatten(json.loads(source.read_text()))
     )

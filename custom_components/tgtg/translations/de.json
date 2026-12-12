@@ -2,60 +2,85 @@
     "config": {
         "step": {
             "user": {
-                "description": "Richte dein Too Good To Go Konto ein",
+                "description": "Melde dich mit deinem Too-Good-To-Go-Konto an.",
                 "data": {
-                    "email": "E-Mail"
-                }
-            },
-            "item_ids": {
-                "description": "Optionale Artikel-IDs zum Sammeln\n\nStandardmäßig sammelt diese Integration nur Favoriten aus der App. Wenn du andere Artikel sehen möchtest, füge sie hier hinzu.",
-                "data": {
-                    "item_ids": "Artikel-IDs"
+                    "email": "E-Mail-Adresse"
+                },
+                "data_description": {
+                    "email": "Die E-Mail-Adresse deines bestehenden Too-Good-To-Go-Kontos."
                 }
             },
             "pin": {
-                "description": "Gib die PIN aus der Too Good To Go-E-Mail ein.",
+                "description": "Gib die PIN aus der E-Mail von Too Good To Go ein.",
                 "data": {
                     "pin": "PIN"
                 }
             },
-            "finished": {
-                "description": "Anmeldung erfolgreich"
-            },
-            "failed": {
-                "description": "Anmeldung fehlgeschlagen.\n\n{captcha_link}\n\nFalls ein CAPTCHA-Link angezeigt wird, öffne ihn im selben Netzwerk wie Home Assistant. Der Link kann ablaufen, und das Lösen schaltet die Sitzung der Integration möglicherweise nicht frei. Klicke erst auf Senden, wenn du es erneut versuchen möchtest."
+            "item_ids": {
+                "description": "Deine Favoriten werden automatisch hinzugefügt. Du kannst zusätzlich weitere Angebote verfolgen.",
+                "data": {
+                    "item_ids": "Zusätzliche Artikel-IDs"
+                },
+                "data_description": {
+                    "item_ids": "Optional. Die Artikel-ID ist die Zahl am Ende des Links, den du erhältst, wenn du ein Geschäft in der App teilst."
+                }
             },
             "reauth_confirm": {
-                "title": "Too Good To Go-Sitzung erneuern",
-                "description": "Fahre fort, um die gespeicherte Sitzung zu erneuern und per E-Mail eine neue PIN anzufordern. Erst nach deiner Bestätigung wird eine E-Mail gesendet. Falls Too Good To Go ein CAPTCHA verlangt, warte, bevor du es erneut versuchst."
+                "title": "Too-Good-To-Go-Sitzung erneuern",
+                "description": "Bestätige, um per E-Mail eine neue Anmelde-PIN anzufordern. Vorher wird nichts gesendet. Falls Too Good To Go kürzlich ein CAPTCHA verlangt hat, warte zuerst eine Weile."
+            },
+            "failed": {
+                "description": "Anmeldung fehlgeschlagen. Bestätige, um es erneut zu versuchen."
+            },
+            "failed_captcha": {
+                "description": "Too Good To Go verlangt, dass du ein CAPTCHA löst.\n\n[CAPTCHA lösen]({captcha_url})\n\nÖffne den Link im selben Netzwerk wie Home Assistant. Er kann ablaufen, und auch nach dem Lösen bleibt die Sitzung der Integration möglicherweise gesperrt. Bestätige, wenn du es erneut versuchen möchtest."
             }
         },
         "error": {
-            "captcha": "Too Good To Go verlangt zusätzliche Verifizierung. Du kannst es erneut versuchen.",
-            "unknown_login_error": "Authentifizierung fehlgeschlagen. Überprüfe die Protokolle für weitere Informationen.",
-            "rate_limited": "Zu viele Anfragen an Too Good To Go. Warte, bevor du es erneut versuchst.",
-            "account_not_found": "Zu dieser E-Mail-Adresse gibt es kein Too Good To Go-Konto. Registriere dich zuerst in der App."
+            "captcha": "Too Good To Go verlangt eine zusätzliche Verifizierung. Warte eine Weile, bevor du es erneut versuchst.",
+            "rate_limited": "Too Good To Go hat zu viele Anfragen erhalten. Warte eine Weile, bevor du es erneut versuchst.",
+            "account_not_found": "Zu dieser E-Mail-Adresse gibt es kein Too-Good-To-Go-Konto. Registriere dich zuerst in der App.",
+            "unknown_login_error": "Anmeldung fehlgeschlagen. Weitere Informationen findest du in den Protokollen."
         },
         "progress": {
-            "login": "Eine Too Good To Go-Anmelde-E-Mail wird gesendet. Prüfe dein Postfach auf einen PIN-Code."
+            "login": "Die Anmelde-E-Mail wird bei Too Good To Go angefordert."
         },
         "abort": {
-            "captcha": "Zusätzliche Verifizierung erforderlich. Versuche es später erneut.",
-            "already_configured": "Dieser Benutzer ist bereits konfiguriert.",
-            "unknown_login_error": "Authentifizierung fehlgeschlagen. Überprüfe die Protokolle für weitere Informationen.",
-            "import_missing_email": "YAML-Import fehlgeschlagen - E-Mail ist erforderlich. Bitte füge eine E-Mail zu deiner YAML-Konfiguration hinzu oder richte die Integration manuell ein."
+            "already_configured": "Dieses Konto ist bereits eingerichtet.",
+            "import_missing_email": "Der YAML-Import ist fehlgeschlagen, weil keine E-Mail-Adresse angegeben ist. Ergänze sie in deiner YAML-Konfiguration oder richte die Integration manuell ein."
         }
     },
     "options": {
         "step": {
             "init": {
                 "title": "Abfrageintervalle",
-                "description": "Die Intervalle sind in Minuten angegeben. Jede Abfrage wird zufällig um bis zu 30 Sekunden verschoben. Setze das Intervall im Verkaufsfenster auf 0, um häufigeres Abfragen zu deaktivieren. Pausen nach CAPTCHA oder Ratenbegrenzung werden nicht verkürzt.",
+                "description": "Jede Abfrage wird um bis zu 30 Sekunden verschoben. Pausen nach einem CAPTCHA oder einer Anfragebegrenzung werden nie verkürzt.",
                 "data": {
                     "scan_interval": "Normales Intervall (Minuten)",
-                    "sales_scan_interval": "Intervall im Verkaufsfenster (Minuten, 0 zum Deaktivieren)"
+                    "sales_scan_interval": "Intervall im Verkaufsfenster (Minuten)"
+                },
+                "data_description": {
+                    "scan_interval": "Wie oft nach Angeboten gesucht wird.",
+                    "sales_scan_interval": "Wie oft direkt nach Beginn eines Verkaufsfensters gesucht wird. 0 schaltet dies aus."
                 }
             }
+        }
+    },
+    "exceptions": {
+        "api_paused": {
+            "message": "Too Good To Go ist nach einem CAPTCHA oder einer Anfragebegrenzung bis {retry_time} Uhr pausiert und versucht es danach automatisch erneut. Um die Sitzung sofort zu erneuern, wähle im Menü der Integration „Neu konfigurieren“."
+        },
+        "session_expired": {
+            "message": "Die Sitzung bei Too Good To Go ist abgelaufen. Melde dich erneut an."
+        },
+        "api_error": {
+            "message": "Die Anfrage an Too Good To Go ist fehlgeschlagen (HTTP {status})."
+        },
+        "captcha_notification_title": {
+            "message": "Too Good To Go: CAPTCHA erforderlich"
+        },
+        "captcha_notification": {
+            "message": "Too Good To Go verlangt, dass du ein CAPTCHA löst.\n\n[CAPTCHA lösen]({captcha_url})\n\nÖffne den Link im selben Netzwerk wie Home Assistant und versuche es danach erneut. Der Link kann ablaufen, und auch nach dem Lösen bleibt die Sitzung der Integration möglicherweise gesperrt. Teile diesen Link nicht."
         }
     }
 }

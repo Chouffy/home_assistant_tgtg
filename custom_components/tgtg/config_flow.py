@@ -29,7 +29,7 @@ from tgtg import (
     TgtgPollingError,
 )
 
-from .captcha import dismiss_captcha, get_captcha_url, show_captcha
+from .captcha import async_show_captcha, dismiss_captcha, get_captcha_url
 from .const import (
     DOMAIN,
     CONF_COOKIE,
@@ -301,17 +301,26 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         )
         captcha_url = get_captcha_url(error) if error else None
         if captcha_url:
-            show_captcha(self.hass, captcha_url, f"tgtg_captcha_{self.flow_id}")
+            await async_show_captcha(
+                self.hass, captcha_url, f"tgtg_captcha_{self.flow_id}"
+            )
+            # A separate step, so the text around the link can be translated.
+            return self.async_show_form(
+                step_id="failed_captcha",
+                data_schema=vol.Schema({}),
+                description_placeholders={"captcha_url": f"<{captcha_url}>"},
+            )
         return self.async_show_form(
             step_id="failed",
             data_schema=vol.Schema({}),
             errors={"base": _login_error_key(error)},
-            description_placeholders={
-                "captcha_link": (
-                    f"[Solve CAPTCHA](<{captcha_url}>)" if captcha_url else ""
-                )
-            },
         )
+
+    async def async_step_failed_captcha(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Retry after a CAPTCHA."""
+        return await self.async_step_failed(user_input)
 
     async def async_step_reauth(
         self, entry_data: dict[str, Any] | None = None

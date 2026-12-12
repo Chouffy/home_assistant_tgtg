@@ -12,11 +12,13 @@ from homeassistant.const import CONF_EMAIL, CONF_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from tgtg import TgtgClient, TgtgLoginError, TgtgAPIError
 
-from .captcha import dismiss_captcha, get_captcha_url, show_captcha
+from .captcha import async_show_captcha, dismiss_captcha, get_captcha_url
 from .const import (
+    DOMAIN,
     CONF_COOKIE,
     CONF_REFRESH_TOKEN,
     CONF_ITEM_IDS,
@@ -94,9 +96,9 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
         try:
             await self.hass.async_add_executor_job(self._tgtg.login)
         except TgtgLoginError as err:
-            self._handle_api_error(err, login=True)
+            await self._handle_api_error(err, login=True)
         except TgtgAPIError as err:
-            self._handle_api_error(err)
+            await self._handle_api_error(err)
         finally:
             self._save_credentials()
         dismiss_captcha(self.hass, f"tgtg_captcha_{self.config_entry.entry_id}")
@@ -133,25 +135,23 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
     def _check_retry_delay(self):
         now = datetime.now(timezone.utc).timestamp()
         if now < self._api_retry_after:
-            retry_time = (
-                datetime.fromtimestamp(self._api_retry_after, timezone.utc)
-                .astimezone()
-                .isoformat(timespec="minutes")
+            retry_time = dt_util.as_local(
+                dt_util.utc_from_timestamp(self._api_retry_after)
             )
             raise UpdateFailed(
-                f"TGTG is paused after a CAPTCHA or rate limit until {retry_time}. "
-                "It will retry automatically. To renew the session manually, "
-                "open the integration menu and choose Reconfigure.",
+                translation_domain=DOMAIN,
+                translation_key="api_paused",
+                translation_placeholders={"retry_time": retry_time.strftime("%H:%M")},
                 # Home Assistant drops the fraction of its clock when
                 # scheduling, so add a second to land after the pause.
                 retry_after=math.ceil(self._api_retry_after - now) + 1,
             )
 
-    def _handle_api_error(self, err, login=False):
+    async def _handle_api_error(self, err, login=False):
         status = err.args[0] if err.args else None
         captcha_url = get_captcha_url(err)
         if captcha_url:
-            show_captcha(
+            await async_show_captcha(
                 self.hass, captcha_url, f"tgtg_captcha_{self.config_entry.entry_id}"
             )
         if status in (403, 429):
@@ -167,9 +167,13 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             self._check_retry_delay()
         if status == 401 or login:
             raise ConfigEntryAuthFailed(
-                "TGTG session expired; reauthentication required"
+                translation_domain=DOMAIN, translation_key="session_expired"
             ) from err
-        raise UpdateFailed(f"TGTG API request failed (HTTP {status})") from err
+        raise UpdateFailed(
+            translation_domain=DOMAIN,
+            translation_key="api_error",
+            translation_placeholders={"status": str(status)},
+        ) from err
 
     async def _fetch_all_favorites(self) -> list:
         """Fetch ALL pages of favorites, not just the first page."""
@@ -273,9 +277,9 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             dismiss_captcha(self.hass, f"tgtg_captcha_{self.config_entry.entry_id}")
             return True
         except TgtgLoginError as err:
-            self._handle_api_error(err, login=True)
+            await self._handle_api_error(err, login=True)
         except TgtgAPIError as err:
-            self._handle_api_error(err)
+            await self._handle_api_error(err)
         finally:
             self._save_credentials()
             self._set_polling_interval()
