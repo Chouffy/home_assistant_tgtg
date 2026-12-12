@@ -13,6 +13,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    OptionsFlowWithReload,
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
 )
@@ -70,6 +71,35 @@ PIN_SCHEMA = vol.Schema(
         )
     }
 )
+
+
+def _http_status(error: BaseException) -> int | None:
+    status = error.args[0] if error.args else None
+    return status if isinstance(status, int) else None
+
+
+def _login_error_key(error: BaseException | None) -> str:
+    """Return the form error that explains a failed login."""
+    if isinstance(error, TgtgPollingError):
+        return "account_not_found"
+    status = _http_status(error) if error else None
+    if status == HTTPStatus.FORBIDDEN:
+        return "captcha"
+    if status == HTTPStatus.TOO_MANY_REQUESTS:
+        return "rate_limited"
+    return "unknown_login_error"
+
+
+def _log_login_error(stage: str, error: BaseException) -> None:
+    """Log a failed login without the response body, which can hold CAPTCHA URLs."""
+    expected = isinstance(error, (TgtgAPIError, TgtgLoginError, TgtgPollingError))
+    _LOGGER.warning(
+        "TGTG %s failed: %s (HTTP status: %s)",
+        stage,
+        type(error).__name__,
+        _http_status(error),
+        exc_info=None if expected else error,
+    )
 
 
 class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
@@ -187,7 +217,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         if self._login_task.done():
             if err := self._login_task.exception():
                 self._login_error = err
-                _LOGGER.warning("TGTG login failed; check the integration setup form")
+                _log_login_error("login", err)
                 return self.async_show_progress_done(next_step_id="failed")
             if self._polling_id is not None:
                 return self.async_show_progress_done(next_step_id="pin")
@@ -209,6 +239,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                 )
             except (TgtgAPIError, TgtgLoginError) as err:
                 self._login_error = err
+                _log_login_error("PIN verification", err)
                 return await self.async_step_failed()
             else:
                 return await self.async_step_login_complete()
@@ -274,7 +305,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="failed",
             data_schema=vol.Schema({}),
-            errors={"base": "captcha" if captcha_url else "unknown_login_error"},
+            errors={"base": _login_error_key(error)},
             description_placeholders={
                 "captcha_link": (
                     f"[Solve CAPTCHA](<{captcha_url}>)" if captcha_url else ""
@@ -335,7 +366,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         )
 
 
-class TGTGOptionsFlow(OptionsFlow):
+class TGTGOptionsFlow(OptionsFlowWithReload):
     """Configure polling intervals without renewing authentication."""
 
     async def async_step_init(

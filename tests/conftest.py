@@ -52,6 +52,17 @@ def integration(monkeypatch):
             super().__init__(*args)
             self.retry_after = kwargs.get("retry_after")
 
+    class CoordinatorEntity:
+        def __class_getitem__(cls, item):
+            return cls
+
+        def __init__(self, coordinator):
+            self.coordinator = coordinator
+
+        @property
+        def available(self):
+            return True
+
     class Coordinator:
         def __init__(self, hass, logger, **kwargs):
             self.hass = hass
@@ -106,6 +117,9 @@ def integration(monkeypatch):
     class LoginError(Exception):
         pass
 
+    class PollingError(Exception):
+        pass
+
     class Client:
         instances = []
 
@@ -129,6 +143,7 @@ def integration(monkeypatch):
             "ConfigFlow": Flow,
             "ConfigFlowResult": dict,
             "OptionsFlow": Options,
+            "OptionsFlowWithReload": Options,
             "SOURCE_REAUTH": "reauth",
             "SOURCE_RECONFIGURE": "reconfigure",
         },
@@ -144,9 +159,11 @@ def integration(monkeypatch):
         "homeassistant.exceptions": {"ConfigEntryAuthFailed": AuthFailed},
         "homeassistant.helpers": {},
         "homeassistant.helpers.update_coordinator": {
+            "CoordinatorEntity": CoordinatorEntity,
             "DataUpdateCoordinator": Coordinator,
             "UpdateFailed": UpdateFailed,
         },
+        "homeassistant.helpers.device_registry": {"DeviceInfo": dict},
         "homeassistant.helpers.selector": {
             "TextSelector": lambda value: str,
             "TextSelectorConfig": lambda **kwargs: kwargs,
@@ -160,7 +177,7 @@ def integration(monkeypatch):
             "TgtgClient": Client,
             "TgtgAPIError": APIError,
             "TgtgLoginError": LoginError,
-            "TgtgPollingError": LoginError,
+            "TgtgPollingError": PollingError,
             "AUTH_BY_EMAIL_ENDPOINT": "auth/email",
             "AUTH_BY_REQUEST_PIN_ENDPOINT": "auth/request-pin",
         },
@@ -191,6 +208,7 @@ def integration(monkeypatch):
     coordinator = load("coordinator")
     flow = load("config_flow")
     setup = load("integration", "__init__.py")
+    entity = load("entity")
     monkeypatch.setattr(coordinator, "asyncio", SimpleNamespace(sleep=AsyncMock()))
 
     def make_coordinator(data=None, options=None):
@@ -207,6 +225,8 @@ def integration(monkeypatch):
         Client=Client,
         APIError=APIError,
         LoginError=LoginError,
+        PollingError=PollingError,
+        entity=entity,
         AuthFailed=AuthFailed,
         UpdateFailed=UpdateFailed,
         notifications=notification,

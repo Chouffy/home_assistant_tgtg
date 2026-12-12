@@ -26,6 +26,8 @@ Sensor data can be used afterward to generate notifications, history graphs, ...
 
 ## Installation
 
+Requires Home Assistant 2025.8 or newer.
+
 ### Via [HACS](https://hacs.xyz/) (Recommended)
 
 1. Search for _TooGoodToGo_ in the Integration tab of HACS

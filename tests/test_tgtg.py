@@ -56,7 +56,7 @@ async def test_rate_limit_survives_coordinator_recreation(integration, status):
     coordinator._tgtg.login.side_effect = integration.APIError(status, b"blocked")
     with pytest.raises(integration.UpdateFailed):
         await coordinator._async_setup()
-    assert coordinator.update_interval.total_seconds() == 3600
+    assert 3600 < coordinator.update_interval.total_seconds() <= 3602
     assert coordinator._retry_after is None
     deadline = coordinator.config_entry.data["api_retry_after"]
     assert deadline > datetime.now(timezone.utc).timestamp() + 3500
@@ -244,22 +244,115 @@ async def test_jitter_does_not_shorten_captcha_pause(integration, monkeypatch):
     coordinator._fetch_all_favorites.side_effect = integration.APIError(403, b"blocked")
     with pytest.raises(integration.UpdateFailed):
         await coordinator._async_update_data()
-    assert coordinator.update_interval.total_seconds() == 3600
+    assert 3600 < coordinator.update_interval.total_seconds() <= 3602
+
+
+def favorite(item_id="123", name="Bakery", available=2):
+    return {
+        "item": {"item_id": item_id},
+        "display_name": name,
+        "items_available": available,
+    }
 
 
 @pytest.mark.asyncio
-async def test_options_listener_ignores_saved_tokens(integration):
+async def test_failed_poll_keeps_previous_items(integration):
+    coordinator = prepare_update(integration, {"item_ids": ["123"]})
+    coordinator._fetch_all_favorites.side_effect = lambda: []  # a new list per poll
+    coordinator._tgtg.get_item.return_value = favorite()
+    await coordinator._async_update_data()
+    before = coordinator.items
+    coordinator._tgtg.get_item.side_effect = integration.APIError(429, b"slow")
+    with pytest.raises(integration.UpdateFailed):
+        await coordinator._async_update_data()
+    assert coordinator.items == before
+
+
+def test_entity_keeps_name_while_item_is_missing(integration):
     coordinator = integration.make_coordinator()
-    entry = coordinator.config_entry
-    entry.runtime_data = coordinator
-    entry.data["access_token"] = "rotated"
-    await integration.setup.async_update_options(coordinator.hass, entry)
-    coordinator.hass.config_entries.async_reload.assert_not_called()
-    entry.options["scan_interval"] = 120
-    await integration.setup.async_update_options(coordinator.hass, entry)
-    coordinator.hass.config_entries.async_reload.assert_awaited_once_with(
-        entry.entry_id
+    coordinator.items = [favorite()]
+    entity = integration.entity.TGTGEntity(coordinator, "123")
+    assert entity.available
+    assert entity.store_name == "Bakery"
+    coordinator.items = []
+    assert not entity.available
+    assert entity.store_name == "Bakery"
+    assert entity.item_qty is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("remaining", [3600, 1800.4, 0.2])
+async def test_next_poll_lands_after_the_pause(integration, remaining):
+    deadline = datetime.now(timezone.utc).timestamp() + remaining
+    coordinator = prepare_update(integration, {"api_retry_after": deadline})
+    with pytest.raises(integration.UpdateFailed):
+        await coordinator._async_update_data()
+    assert remaining < coordinator.update_interval.total_seconds() <= remaining + 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [None, 403])
+async def test_stale_client_does_not_overwrite_new_session(integration, error):
+    coordinator = prepare_update(integration)
+    new_session = {
+        "access_token": "renewed-access",
+        "refresh_token": "renewed-refresh",
+        "cookie": "renewed-cookie",
+        "api_retry_after": 0,
+    }
+
+    async def reconfigure_during_poll():
+        entry = coordinator.config_entry
+        entry.data = {**entry.data, **new_session}
+        if error:
+            raise integration.APIError(error, b"blocked")
+        return []
+
+    coordinator._fetch_all_favorites.side_effect = reconfigure_during_poll
+    if error:
+        with pytest.raises(integration.UpdateFailed):
+            await coordinator._async_update_data()
+    else:
+        await coordinator._async_update_data()
+    for key, value in new_session.items():
+        assert coordinator.config_entry.data[key] == value
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error,args,key",
+    [
+        ("APIError", (429, "slow"), "rate_limited"),
+        ("LoginError", (403, b"blocked"), "captcha"),
+        ("LoginError", (400, b"wrong pin"), "unknown_login_error"),
+        ("PollingError", ("not signed up",), "account_not_found"),
+    ],
+)
+async def test_login_failure_explains_itself(integration, caplog, error, args, key):
+    flow = integration.flow.ConfigFlowHandler()
+    failure = getattr(integration, error)(*args)
+    flow.hass.async_add_executor_job = AsyncMock(side_effect=failure)
+    if error == "PollingError":
+        flow._login_error = failure
+        result = await flow.async_step_failed()
+    else:
+        result = await flow.async_step_pin({"pin": "test-pin"})
+        assert f"PIN verification failed: {error}" in caplog.text
+        assert str(args[0]) in caplog.text
+    assert result["errors"] == {"base": key}
+
+
+@pytest.mark.asyncio
+async def test_no_update_listener_is_registered(integration, monkeypatch):
+    monkeypatch.setattr(
+        integration.setup.TGTGUpdateCoordinator,
+        "async_config_entry_first_refresh",
+        AsyncMock(),
+        raising=False,
     )
+    entry = integration.Entry()
+    await integration.setup.async_setup_entry(integration.Hass(), entry)
+    entry.add_update_listener.assert_not_called()
 
 
 def test_english_translation_matches_source():

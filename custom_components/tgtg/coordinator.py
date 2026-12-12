@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from functools import partial
 import logging
+import math
 from random import uniform
 
 from homeassistant.config_entries import ConfigEntry
@@ -38,12 +39,10 @@ SALES_WINDOW_POLLING_MINUTES = 10
 class TGTGUpdateCoordinator(DataUpdateCoordinator):
     """Data update coordinator for TGTG."""
 
-    _consecutive_api_errors = 0
     _tgtg: TgtgClient = None
     items: list = None
     item_ids: list = None
     tgtg_orders: dict = None
-    item_id_set = set()
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry):
         """Init DUC."""
@@ -55,13 +54,13 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             always_update=True,
         )
         self.config_entry = entry
-        self._polling_options = dict(entry.options)
         self._api_retry_after = entry.data.get("api_retry_after") or 0
         self.item_ids = entry.data.get(CONF_ITEM_IDS, [])
         self._gone_item_ids = {
             str(item_id) for item_id in (entry.data.get("gone_item_ids") or [])
         }
         self._tgtg = None
+        self._known_credentials = self._credentials(entry.data)
         self._set_polling_interval()
 
     def _set_polling_interval(self):
@@ -78,14 +77,11 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             + uniform(-POLLING_JITTER_SECONDS, POLLING_JITTER_SECONDS)
         )
 
-    def has_item(self, item_id) -> bool:
-        """Returns true if the item has been retrieved and is in the cache."""
-        return item_id in self.item_id_set
-
     async def _async_setup(self):
         """Setup and login."""
         self._check_retry_delay()
         if self._tgtg is None:
+            self._known_credentials = self._credentials(self.config_entry.data)
             self._tgtg = await self.hass.async_add_executor_job(
                 partial(
                     TgtgClient,
@@ -106,7 +102,21 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
         dismiss_captcha(self.hass, f"tgtg_captcha_{self.config_entry.entry_id}")
         return await super()._async_setup()
 
+    @staticmethod
+    def _credentials(data) -> tuple:
+        return tuple(
+            data.get(key)
+            for key in (CONF_ACCESS_TOKEN, CONF_REFRESH_TOKEN, CONF_COOKIE)
+        )
+
+    def _credentials_replaced(self) -> bool:
+        """Return True if something else, such as Reconfigure, saved a new session."""
+        return self._credentials(self.config_entry.data) != self._known_credentials
+
     def _save_credentials(self):
+        if self._credentials_replaced():
+            # This client's session is stale, so don't write it back.
+            return
         data = dict(self.config_entry.data)
         data["gone_item_ids"] = sorted(self._gone_item_ids)
         for key, value in (
@@ -117,10 +127,17 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             if value:
                 data[key] = value
         if data != self.config_entry.data:
+            self._known_credentials = self._credentials(data)
             self.hass.config_entries.async_update_entry(self.config_entry, data=data)
 
     def _check_retry_delay(self):
-        if datetime.now(timezone.utc).timestamp() < self._api_retry_after:
+        now = datetime.now(timezone.utc).timestamp()
+        if now < self._api_retry_after:
+            # Poll again just after the pause ends. Home Assistant drops the
+            # fraction of its clock when scheduling, so add a second.
+            self.update_interval = timedelta(
+                seconds=math.ceil(self._api_retry_after - now) + 1
+            )
             retry_time = (
                 datetime.fromtimestamp(self._api_retry_after, timezone.utc)
                 .astimezone()
@@ -141,14 +158,14 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
             )
         if status in (403, 429):
             self._api_retry_after = datetime.now(timezone.utc).timestamp() + 3600
-            self.update_interval = timedelta(hours=1)
-            self.hass.config_entries.async_update_entry(
-                self.config_entry,
-                data={
-                    **self.config_entry.data,
-                    "api_retry_after": self._api_retry_after,
-                },
-            )
+            if not self._credentials_replaced():
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry,
+                    data={
+                        **self.config_entry.data,
+                        "api_retry_after": self._api_retry_after,
+                    },
+                )
             self._check_retry_delay()
         if status == 401 or login:
             raise ConfigEntryAuthFailed(
@@ -204,12 +221,12 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
         self._check_retry_delay()
         try:
             # Fetch all favorites with pagination
-            self.items = await self._fetch_all_favorites()
-            self.item_id_set = {item["item"]["item_id"] for item in self.items}
+            items = await self._fetch_all_favorites()
+            fetched_ids = {item["item"]["item_id"] for item in items}
 
             # Fetch any additional configured item IDs not in favorites
             for item_id in self.item_ids:
-                if self.has_item(item_id):
+                if item_id in fetched_ids:
                     self._gone_item_ids.discard(str(item_id))
                     continue
                 if str(item_id) in self._gone_item_ids:
@@ -218,8 +235,8 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
                     item = await self.hass.async_add_executor_job(
                         self._tgtg.get_item, item_id
                     )
-                    self.items.append(item)
-                    self.item_id_set.add(item_id)
+                    items.append(item)
+                    fetched_ids.add(item_id)
                 except TgtgAPIError as err:
                     if err.args and err.args[0] in (401, 403, 429):
                         raise
@@ -243,7 +260,7 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
                 orders_response = await self.hass.async_add_executor_job(
                     self._tgtg.get_active
                 )
-                self.tgtg_orders = orders_response.get("orders", [])
+                orders = orders_response.get("orders", [])
             except TgtgAPIError as err:
                 if err.args and err.args[0] in (401, 403, 429):
                     raise
@@ -251,11 +268,10 @@ class TGTGUpdateCoordinator(DataUpdateCoordinator):
                     "Failed to fetch orders (HTTP %s)",
                     err.args[0] if err.args else None,
                 )
-                self.tgtg_orders = []
+                orders = []
 
-            # Reset error counter on success
-            self._consecutive_api_errors = 0
-
+            self.items = items
+            self.tgtg_orders = orders
             dismiss_captcha(self.hass, f"tgtg_captcha_{self.config_entry.entry_id}")
             return True
         except TgtgLoginError as err:

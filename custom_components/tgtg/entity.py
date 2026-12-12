@@ -35,6 +35,12 @@ class TGTGEntity(CoordinatorEntity[TGTGUpdateCoordinator]):
         super().__init__(coordinator)
         self._email = coordinator.config_entry.data[CONF_EMAIL]
         self._item_id = item_id
+        self._last_store_name = None
+
+    @property
+    def available(self) -> bool:
+        """Return False while the item is missing from the last update."""
+        return super().available and self.tgtg_answer is not None
 
     @property
     def unique_id(self) -> str:
@@ -61,12 +67,16 @@ class TGTGEntity(CoordinatorEntity[TGTGUpdateCoordinator]):
     @property
     def store_name(self) -> str:
         """Return the store name."""
-        return self.tgtg_answer["display_name"]
+        # Remembered so the entity keeps its name while the item is missing.
+        if item := self.tgtg_answer:
+            self._last_store_name = item["display_name"]
+        return self._last_store_name
 
     @property
-    def item_qty(self) -> int:
+    def item_qty(self) -> int | None:
         """Return available qty."""
-        return self.tgtg_answer["items_available"]
+        item = self.tgtg_answer
+        return item["items_available"] if item else None
 
     @property
     def extra_state_attributes(self) -> dict | None:

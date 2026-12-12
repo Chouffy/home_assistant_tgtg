@@ -23,12 +23,18 @@
                 "description": "Anmeldung erfolgreich"
             },
             "failed": {
-                "description": "Anmeldung fehlgeschlagen. Klicke auf Senden, um es erneut zu versuchen."
+                "description": "Anmeldung fehlgeschlagen.\n\n{captcha_link}\n\nFalls ein CAPTCHA-Link angezeigt wird, öffne ihn im selben Netzwerk wie Home Assistant. Der Link kann ablaufen, und das Lösen schaltet die Sitzung der Integration möglicherweise nicht frei. Klicke erst auf Senden, wenn du es erneut versuchen möchtest."
+            },
+            "reauth_confirm": {
+                "title": "Too Good To Go-Sitzung erneuern",
+                "description": "Fahre fort, um die gespeicherte Sitzung zu erneuern und per E-Mail eine neue PIN anzufordern. Erst nach deiner Bestätigung wird eine E-Mail gesendet. Falls Too Good To Go ein CAPTCHA verlangt, warte, bevor du es erneut versuchst."
             }
         },
         "error": {
             "captcha": "Too Good To Go verlangt zusätzliche Verifizierung. Du kannst es erneut versuchen.",
-            "unknown_login_error": "Authentifizierung fehlgeschlagen. Überprüfe die Protokolle für weitere Informationen."
+            "unknown_login_error": "Authentifizierung fehlgeschlagen. Überprüfe die Protokolle für weitere Informationen.",
+            "rate_limited": "Zu viele Anfragen an Too Good To Go. Warte, bevor du es erneut versuchst.",
+            "account_not_found": "Zu dieser E-Mail-Adresse gibt es kein Too Good To Go-Konto. Registriere dich zuerst in der App."
         },
         "progress": {
             "login": "Eine Too Good To Go-Anmelde-E-Mail wird gesendet. Prüfe dein Postfach auf einen PIN-Code."
@@ -40,12 +46,16 @@
             "import_missing_email": "YAML-Import fehlgeschlagen - E-Mail ist erforderlich. Bitte füge eine E-Mail zu deiner YAML-Konfiguration hinzu oder richte die Integration manuell ein."
         }
     },
-    "exceptions": {
-        "too_many_requests": {
-            "message": "Zu viele Anfragen an die API. Updates wurden um 1 Stunde verzögert."
-        },
-        "api_error": {
-            "message": "Ein unbekannter Fehler ist aufgetreten. Überprüfe die Protokolle für weitere Informationen."
+    "options": {
+        "step": {
+            "init": {
+                "title": "Abfrageintervalle",
+                "description": "Die Intervalle sind in Minuten angegeben. Jede Abfrage wird zufällig um bis zu 30 Sekunden verschoben. Setze das Intervall im Verkaufsfenster auf 0, um häufigeres Abfragen zu deaktivieren. Pausen nach CAPTCHA oder Ratenbegrenzung werden nicht verkürzt.",
+                "data": {
+                    "scan_interval": "Normales Intervall (Minuten)",
+                    "sales_scan_interval": "Intervall im Verkaufsfenster (Minuten, 0 zum Deaktivieren)"
+                }
+            }
         }
     }
 }
